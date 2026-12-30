@@ -1,242 +1,61 @@
-<!DOCTYPE html>
-<html lang="sv">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>XML Hanterare för Premiere & DaVinci</title>
-    <style>
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            max-width: 800px;
-            margin: 2rem auto;
-            padding: 0 1rem;
-            background-color: #f4f4f9;
-            color: #333;
-        }
-        .card {
-            background: white;
-            padding: 2rem;
-            border-radius: 8px;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-            margin-bottom: 1rem;
-        }
-        h1 { margin-top: 0; color: #2c3e50; }
-        .hidden { display: none !important; }
-        .form-group { margin-bottom: 1rem; }
-        label { display: block; margin-bottom: 0.5rem; font-weight: bold; }
-        input[type="text"], select, input[type="file"] {
-            width: 100%;
-            padding: 0.5rem;
-            border: 1px solid #ccc;
-            border-radius: 4px;
-            box-sizing: border-box;
-        }
-        button {
-            background-color: #3498db;
-            color: white;
-            border: none;
-            padding: 0.5rem 1rem;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 1rem;
-            margin-right: 0.5rem;
-        }
-        button:hover { background-color: #2980b9; }
-        button.success { background-color: #2ecc71; }
-        button.success:hover { background-color: #27ae60; }
-        #log {
-            background: #2c3e50;
-            color: #ecf0f1;
-            padding: 1rem;
-            border-radius: 4px;
-            white-space: pre-wrap;
-            min-height: 50px;
-        }
-        .action-panel {
-            background: #f8f9fa;
-            padding: 1rem;
-            border: 1px solid #e9ecef;
-            border-radius: 4px;
-            margin-bottom: 1rem;
-        }
-    </style>
-</head>
-<body>
-
-    <div class="card">
-        <h1>XML Hanterare</h1>
-        
-        <div class="form-group">
-            <label for="fileInput">1. Importera XML-fil</label>
-            <input type="file" id="fileInput" accept=".xml">
-        </div>
-
-        <div id="workspace" class="hidden">
-            <div class="form-group">
-                <label for="actionSelect">2. Välj funktion att köra</label>
-                <select id="actionSelect">
-                    <option value="change_paths">Ändra filvägar (Find & Replace)</option>
-                    </select>
-            </div>
-
-            <div id="ui_change_paths" class="action-panel">
-                <div class="form-group">
-                    <label>Sök efter (t.ex. C:\Gamla\Projekt\)</label>
-                    <input type="text" id="oldPath">
-                </div>
-                <div class="form-group">
-                    <label>Ersätt med (t.ex. /Volumes/Mac/Projekt/)</label>
-                    <input type="text" id="newPath">
-                </div>
-            </div>
-
-            <div class="form-group">
-                <button id="applyBtn">Verkställ ändring</button>
-            </div>
-
-            <hr>
-
-            <div class="form-group">
-                <label>3. Spara resultatet</label>
-                <button id="downloadBtn" class="success">Ladda ner modifierad XML</button>
-            </div>
-        </div>
-    </div>
-
-    <div class="card">
-        <label>Systemlogg:</label>
-        <div id="log">Väntar på fil...</div>
-    </div>
-
-    <script>
-        // -- STATE MANAGEMENT --
-        // Här sparar vi XML-dokumentet så att vi kan göra flera ändringar i rad
-        let currentXmlDoc = null;
-        let originalFileName = "edited.xml";
-
-        // -- UI ELEMENT --
-        const fileInput = document.getElementById('fileInput');
-        const workspace = document.getElementById('workspace');
-        const actionSelect = document.getElementById('actionSelect');
-        const applyBtn = document.getElementById('applyBtn');
-        const downloadBtn = document.getElementById('downloadBtn');
-        const logArea = document.getElementById('log');
-
-        // -- HJÄLPFUNKTIONER --
-        function log(msg) {
-            const time = new Date().toLocaleTimeString();
-            logArea.innerHTML += `\n[${time}] ${msg}`;
-            logArea.scrollTop = logArea.scrollHeight;
-        }
-
-        // Byt UI beroende på vald action
-        actionSelect.addEventListener('change', (e) => {
-            // Göm alla paneler
-            document.querySelectorAll('.action-panel').forEach(panel => panel.classList.add('hidden'));
-            // Visa vald panel
-            const selectedPanel = document.getElementById(`ui_${e.target.value}`);
-            if(selectedPanel) selectedPanel.classList.remove('hidden');
-        });
-
-        // -- STEG 1: LADDA IN XML --
-        fileInput.addEventListener('change', (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
-
-            originalFileName = file.name;
-            const reader = new FileReader();
-            
-            reader.onload = function(event) {
-                const xmlString = event.target.result;
-                const parser = new DOMParser();
-                currentXmlDoc = parser.parseFromString(xmlString, "text/xml");
-                
-                // Felhantering om XML:en är trasig
-                const parseError = currentXmlDoc.getElementsByTagName("parsererror");
-                if (parseError.length > 0) {
-                    log("FEL: Kunde inte läsa XML-filen. Är den korrupt?");
-                    return;
-                }
-
-                workspace.classList.remove('hidden');
-                logArea.innerHTML = `Laddade in: ${file.name}`;
-                log("XML lagrad i minnet. Redo för modifiering.");
-            };
-            
-            reader.readAsText(file);
-        });
-
-        // -- STEG 2: KÖR VALD FUNKTION --
-        applyBtn.addEventListener('click', () => {
-            if (!currentXmlDoc) {
-                log("FEL: Ingen XML är laddad.");
-                return;
-            }
-
-            const action = actionSelect.value;
-
-            // Enkel routing till rätt funktion
-            if (action === "change_paths") {
-                executeChangePaths();
-            } 
-            // LÄGG TILL DIN NÄSTA FUNKTION HÄR:
-            // else if (action === "my_new_function") {
-            //     executeMyNewFunction();
-            // }
-        });
-
-        // --- SKRIPT/MODULER ---
-
-        // Skript 1: Ändra filvägar
-        function executeChangePaths() {
-            const oldStr = document.getElementById('oldPath').value;
-            const newStr = document.getElementById('newPath').value;
-
-            if(!oldStr) {
-                log("Varning: Du måste skriva in något att söka efter.");
-                return;
-            }
-
-            // Eftersom Premiere/DaVinci använder olika taggar (<pathurl>, <filepath>, textnoder)
-            // går vi igenom ALLA textnoder i hela dokumentet och gör en "sök och ersätt".
-            // Detta är säkrare än Regex eftersom det inte riskerar att förstöra XML-strukturen.
-            const walker = document.createTreeWalker(currentXmlDoc, NodeFilter.SHOW_TEXT, null, false);
-            let node;
-            let count = 0;
-
-            while (node = walker.nextNode()) {
-                if (node.nodeValue.includes(oldStr)) {
-                    node.nodeValue = node.nodeValue.split(oldStr).join(newStr);
-                    count++;
-                }
-            }
-
-            log(`Klart! Ändrade filvägar på ${count} ställen i dokumentet.`);
-        }
-
-        // -- STEG 3: LADDA NER --
-        downloadBtn.addEventListener('click', () => {
-            if (!currentXmlDoc) return;
-
-            // Konvertera tillbaka DOM-objektet till en XML-sträng
-            const serializer = new XMLSerializer();
-            const xmlString = serializer.serializeToString(currentXmlDoc);
-
-            // Skapa en nedladdningsbar fil (Blob)
-            const blob = new Blob([xmlString], { type: "text/xml" });
-            const url = URL.createObjectURL(blob);
-            
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = "MODIFIERAD_" + originalFileName;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url); // Städa upp i minnet
-
-            log(`Laddade ner modifierad fil som: MODIFIERAD_${originalFileName}`);
-        });
-
-    </script>
-</body>
-</html>
+<!doctype html><html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>XML Hanterare</title><style>
+body{font:15px system-ui;margin:auto;max-width:1100px;padding:24px;background:#f5f7fb;color:#172033}.card{background:white;border:1px solid #d9e1ec;border-radius:10px;padding:18px;margin:14px 0}.hidden{display:none}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.grow{flex:1}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.form{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}label{font-size:12px;font-weight:bold;display:block;margin-bottom:4px}input,select,button{font:inherit;padding:9px;border:1px solid #bbc7d9;border-radius:7px;box-sizing:border-box}input,select{width:100%}button{background:#2563eb;color:white;border:0;cursor:pointer}button.alt{background:#e8eef9;color:#183665}button.del{background:#fee2e2;color:#991b1b}.metric{border:1px solid #d9e1ec;border-radius:8px;padding:10px}.metric b{display:block;font-size:23px}.muted{color:#667085}.rule{border:1px solid #d9e1ec;border-radius:7px;margin-top:7px;padding:9px;display:flex;align-items:center;gap:8px}.summary{flex:1}.summary small{display:block;color:#667085}.note{padding:9px;border-radius:7px;margin:10px 0}.warn{background:#fffbeb;color:#92400e}.bad{background:#fef2f2;color:#991b1b}.ok{background:#f0fdf4;color:#166534}.scroll{overflow:auto;max-height:360px;border:1px solid #d9e1ec}table{border-collapse:collapse;width:100%;min-width:720px;font-size:12px}td,th{padding:8px;text-align:left;border-bottom:1px solid #d9e1ec;vertical-align:top}.path{font-family:monospace;word-break:break-all;max-width:400px}pre{background:#111827;color:#dbeafe;padding:10px;max-height:140px;overflow:auto;white-space:pre-wrap}@media(max-width:700px){.grid,.form{grid-template-columns:1fr}}
+</style></head><body><h1>XML Hanterare</h1><p class="muted">Ändrar XML-referenser i minnet. Mediefiler och original-XML ändras aldrig.</p>
+<section class="card"><h2>1. Importera XML</h2><input id="file" type="file" accept=".xml,text/xml,application/xml"><p id="status" class="muted">Välj en XML-fil.</p></section>
+<main id="app" class="hidden">
+<section class="card"><h2>Analys</h2><div class="grid"><div class="metric"><b id="unique">0</b>unika referenser</div><div class="metric"><b id="uses">0</b>användningar</div><div class="metric"><b id="changes">0</b>ändrade</div><div class="metric"><b id="dupes">0</b>dubbletter</div></div><div id="suggest"></div></section>
+<section class="card"><h2>2. Vad vill du ändra?</h2><div class="form"><div><label>Ändringstyp</label><select id="kind"><option value="location">Byt plats/mapp</option><option value="extension">Byt filändelse</option><option value="filename">Ändra text i filnamn</option><option value="prefix">Lägg till prefix i filnamn</option><option value="suffix">Lägg till suffix i filnamn</option><option value="full">Ersätt text i hela filreferensen</option></select></div><div><label>Valfritt filter</label><input id="filter" placeholder="Exempel: .mxf eller _Proxy"></div><div><label>&nbsp;</label><button id="add">Lägg till regel</button></div></div>
+<div id="panel" class="card"></div><div id="message"></div><div id="rules"></div><p><button id="undo" class="alt">Ångra</button> <button id="redo" class="alt">Gör om</button> <button id="reset" class="alt">Återställ regler</button></p></section>
+<section class="card"><div class="row"><h2>3. Granska och exportera</h2><span class="grow"></span><button id="xml">Ladda ner modifierad XML</button><button id="csv" class="alt">CSV-rapport</button></div><div id="checks"></div><div class="scroll"><table><thead><tr><th>Original</th><th>Nytt värde</th><th>Regel</th><th>Antal</th></tr></thead><tbody id="out"></tbody></table></div></section></main>
+<section class="card"><h2>Systemlogg</h2><pre id="log">Väntar på fil...</pre></section>
+<script>
+var S={text:"",name:"edited.xml",refs:[],rules:[],undo:[],redo:[]},$=function(x){return document.getElementById(x)};function log(x){$("log").textContent+="\n"+x}function esc(x){return String(x).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}function dec(x){try{return decodeURIComponent(x)}catch(e){return x}}
+function split(x){var a=dec(x),i=Math.max(a.lastIndexOf("/"),a.lastIndexOf("\\")),f=a.slice(i+1),d=f.lastIndexOf(".");return{raw:x,folder:i<0?"":a.slice(0,i+1),file:f,base:d>0?f.slice(0,d):f,ext:d>0?f.slice(d):""}}function media(x){return/(file:\/\/|[\\/]).+\.[a-z0-9]{1,8}$/i.test(x)||/\.(mov|mxf|mp4|r3d|braw|wav|aif|mp3|png|jpe?g|dpx|exr)$/i.test(x)}
+function refs(doc){var m=new Map,w=doc.createTreeWalker(doc,NodeFilter.SHOW_TEXT),n;while(n=w.nextNode()){var x=n.nodeValue.trim();if(media(x)){if(!m.has(x))m.set(x,{o:x,n:[]});m.get(x).n.push(n)}}return Array.from(m.values())}function encode(old,x){return/%[0-9a-f]{2}/i.test(old)?encodeURI(x):x}function okay(x,r){return!r.filter||dec(x).toLowerCase().includes(r.filter.toLowerCase())}
+function transform(x,r){if(!okay(x,r))return x;var p=split(x),o=dec(x);if(r.kind==="location")o=r.fromFolder+r.toFolder?o:o;if(r.kind==="location"){if(p.folder!==r.fromFolder)return x;o=r.toFolder+p.file}if(r.kind==="extension"&&p.ext.toLowerCase()===r.fromExt.toLowerCase())o=p.folder+p.base+r.toExt;if(r.kind==="filename")o=p.folder+p.file.split(r.from).join(r.to);if(r.kind==="prefix")o=p.folder+r.text+p.file;if(r.kind==="suffix")o=p.folder+p.base+r.text+p.ext;if(r.kind==="full")o=o.split(r.from).join(r.to);return encode(x,o)}
+function describe(r){if(r.kind==="location")return"Byt mapp "+r.fromFolder+" → "+r.toFolder;if(r.kind==="extension")return"Byt "+r.fromExt+" → "+r.toExt;if(r.kind==="filename")return"Ändra filnamn: "+r.from+" → "+r.to;if(r.kind==="prefix")return"Prefix: "+r.text;if(r.kind==="suffix")return"Suffix: "+r.text;return"Ersätt i hela referensen: "+r.from+" → "+r.to}
+function calculate(){var a=S.refs.map(function(r){var x=r.o,u=[];S.rules.forEach(function(z){var y=transform(x,z);if(y!==x){x=y;u.push(describe(z))}});return{o:r.o,x:x,u:u,n:r.n.length}}),c=a.filter(function(x){return x.o!==x.x}),m=new Map;c.forEach(function(x){m.set(x.x,(m.get(x.x)||[]).concat(x))});return{a:a,c:c,d:Array.from(m).filter(function(x){return x[1].length>1})}}
+function panel(){var k=$("kind").value,h="";if(k==="location")h='<h3>Byt plats/mapp</h3><p class=muted>Endast mappdelen byts. Filnamn och filändelse bevaras.</p><div class=form><div><label>Gammal mapp</label><input id=fromFolder placeholder="/Gammal/Mapp/"></div><div><label>Ny mapp</label><input id=toFolder placeholder="/Ny/Mapp/"></div></div>';if(k==="extension")h='<h3>Byt filändelse</h3><div class=form><div><label>Från</label><input id=fromExt placeholder=".mxf"></div><div><label>Till</label><input id=toExt placeholder=".mov"></div></div>';if(k==="filename")h='<h3>Ändra text i filnamn</h3><p class=muted>Mapp och filändelse ändras inte.</p><div class=form><div><label>Sök efter</label><input id=from placeholder="_Proxy"></div><div><label>Ersätt med</label><input id=to></div></div>';if(k==="prefix"||k==="suffix")h='<h3>'+($("kind").value==="prefix"?"Lägg till prefix":"Lägg till suffix")+'</h3><p class=muted>Påverkar endast filnamnet.</p><div class=form><div><label>Text</label><input id=text></div></div>';if(k==="full")h='<h3>Avancerat: ersätt i hela filreferensen</h3><div class=form><div><label>Sök efter</label><input id=from></div><div><label>Ersätt med</label><input id=to></div></div>';$("panel").innerHTML=h}
+function render(){var v=calculate(),uses=S.refs.reduce(function(a,r){return a+r.n.length},0);$("unique").textContent=S.refs.length;$("uses").textContent=uses;$("changes").textContent=v.c.length;$("dupes").textContent=v.d.length;$("undo").disabled=!S.undo.length;$("redo").disabled=!S.redo.length;$("rules").innerHTML=S.rules.map(function(r,i){return'<div class=rule><b>'+(i+1)+'.</b><span class=summary>'+esc(describe(r))+(r.filter?'<small>Filter: '+esc(r.filter)+'</small>':"")+'</span><button class=del data-i='+i+'>Ta bort</button></div>'}).join("")||'<p class=muted>Inga regler ännu.</p>';$("out").innerHTML=v.a.map(function(r){return"<tr><td class=path>"+esc(dec(r.o))+"</td><td class=path>"+(r.o===r.x?"Oförändrad":esc(dec(r.x)))+"</td><td>"+esc(r.u.join(" → "))+"</td><td>"+r.n+"</td></tr>"}).join("");$("checks").innerHTML=v.d.length?'<div class="note warn">Dubblettvarning: '+v.d.length+" slutliga referenser delas av flera original.</div>":v.c.length?'<div class="note ok">'+v.c.length+" referenser ändras.</div>":"";
+var a=S.refs.map(function(r){return dec(r.o)}),p=a.filter(function(x){return/_proxy/i.test(x)}),red=a.filter(function(x){return/\.(mxf|mp4)$/i.test(x)&&/(red|r3d|dcim)/i.test(x)});$("suggest").innerHTML=(p.length||red.length)?'<div class="note warn"><b>Förslag:</b> '+(p.length?"Proxyfiler hittades. ":"")+(red.length?"RED-media hittades. ":"")+'<button class=alt id=suggestBtn>Förbered lämplig regel</button></div>':""}
+function normFolder(x){x=x.trim();if(!/[\\/]$/.test(x))x+="/";return x}function add(){var k=$("kind").value,r={kind:k,filter:$("filter").value.trim()};try{if(k==="location"){r.fromFolder=normFolder($("fromFolder").value);r.toFolder=normFolder($("toFolder").value);if(r.fromFolder==="/"||r.toFolder==="/")throw Error("Fyll i båda mapparna.")}if(k==="extension"){r.fromExt=$("fromExt").value.trim();r.toExt=$("toExt").value.trim();if(!r.fromExt||!r.toExt||/[\\/\s]/.test(r.fromExt+r.toExt))throw Error("Skriv två giltiga filändelser.");if(r.fromExt[0]!==".")r.fromExt="."+r.fromExt;if(r.toExt[0]!==".")r.toExt="."+r.toExt}if(k==="filename"||k==="full"){r.from=$("from").value;if(!r.from)throw Error("Fyll i söktext.");r.to=$("to").value}if(k==="prefix"||k==="suffix"){r.text=$("text").value;if(!r.text)throw Error("Fyll i text.")}S.undo.push(JSON.stringify(S.rules));S.redo=[];S.rules.push(r);$("message").innerHTML="";render();log("Lade till: "+describe(r))}catch(e){$("message").innerHTML='<div class="note bad">'+esc(e.message)+"</div>"}}
+function save(n,x,type){var u=URL.createObjectURL(new Blob([x],{type:type})),a=document.createElement("a");a.href=u;a.download=n;a.click();URL.revokeObjectURL(u)}$("file").onchange=function(e){var f=e.target.files[0];if(!f)return;$("status").textContent="Läser "+f.name+" …";var r=new FileReader;r.onload=function(x){try{var d=new DOMParser().parseFromString(x.target.result,"application/xml");if(d.getElementsByTagName("parsererror").length)throw Error("Filen är inte giltig XML.");S={text:x.target.result,name:f.name,refs:refs(d),rules:[],undo:[],redo:[]};$("app").classList.remove("hidden");$("status").textContent="Laddade "+f.name+".";render();log("XML inläst.")}catch(z){$("status").textContent="Kunde inte läsa XML: "+z.message}};r.onerror=function(){$("status").textContent="Filen kunde inte läsas."};r.readAsText(f)};$("kind").onchange=panel;$("add").onclick=add;$("rules").onclick=function(e){var b=e.target.closest("[data-i]");if(!b)return;S.undo.push(JSON.stringify(S.rules));S.rules.splice(+b.dataset.i,1);S.redo=[];render()};$("undo").onclick=function(){if(S.undo.length){S.redo.push(JSON.stringify(S.rules));S.rules=JSON.parse(S.undo.pop());render()}};$("redo").onclick=function(){if(S.redo.length){S.undo.push(JSON.stringify(S.rules));S.rules=JSON.parse(S.redo.pop());render()}};$("reset").onclick=function(){S.undo.push(JSON.stringify(S.rules));S.rules=[];S.redo=[];render()};$("xml").onclick=function(){var v=calculate(),d=new DOMParser().parseFromString(S.text,"application/xml"),m=new Map(v.a.map(function(r){return[r.o,r.x]}));refs(d).forEach(function(r){r.n.forEach(function(n){n.nodeValue=m.get(r.o)})});save("MODIFIERAD_"+S.name,new XMLSerializer().serializeToString(d),"application/xml")};$("csv").onclick=function(){var v=calculate(),q=function(x){return'"'+String(x).replace(/"/g,'""')+'"'},a=[["Original","Nytt","Antal","Regler"]].concat(v.c.map(function(r){return[dec(r.o),dec(r.x),r.n,r.u.join(" → ")]}));save("ANDRINGSRAPPORT_"+S.name.replace(/\.xml$/i,"")+".csv","\ufeff"+a.map(function(r){return r.map(q).join(";")}).join("\r\n"),"text/csv")};document.addEventListener("click",function(e){if(e.target.id!=="suggestBtn")return;var a=S.refs.map(function(r){return dec(r.o)}),p=a.some(function(x){return/_proxy/i.test(x)});$("kind").value=p?"filename":"location";panel();$("filter").value=p?"_Proxy":".mxf";if(p){$("from").value="_Proxy";$("to").focus()}else{$("fromFolder").focus()}});
+/* Premiumgränssnitt: analysera mappar och vägled användaren. */
+(function(){
+ var style=document.createElement("style");style.textContent=".folders,.ideas{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.folder,.idea{border:1px solid #d9e1ec;border-radius:10px;padding:13px;background:#fff}.folder b,.idea b{display:block;font-size:16px}.folder small,.idea small{display:block;color:#667085;margin:4px 0 10px}.folder.selected{border:2px solid #2563eb;background:#eff6ff}.summarybar{display:flex;gap:16px;flex-wrap:wrap;padding:11px 0}.summarybar b{font-size:20px;display:block}.pathdetails{font:12px ui-monospace,monospace;word-break:break-all;color:#667085;margin-top:8px}details{margin-top:8px}.selected-note{background:#eff6ff;color:#173665;padding:10px;border-radius:7px;margin:10px 0}";document.head.appendChild(style);
+ var chosenFolder=null;
+ function folders(){
+  var m=new Map();S.refs.forEach(function(r){var p=split(r.o),key=p.folder;if(!m.has(key))m.set(key,{path:key,files:new Set(),uses:0,formats:new Set()});var x=m.get(key);x.files.add(p.file);x.uses+=r.n.length;if(p.ext)x.formats.add(p.ext.toUpperCase())});
+  return Array.from(m.values()).sort(function(a,b){return b.files.size-a.files.size});
+ }
+ function shortName(path){var clean=path.replace(/[\\/]+$/,""),bits=clean.split(/[\\/]/);return bits[bits.length-1]||"Rotmapp"}
+ function premiumSuggestions(){
+  var all=S.refs.map(function(r){return dec(r.o)}),proxy=all.filter(function(x){return/_proxy/i.test(x)}),red=all.filter(function(x){return/\.(mxf|mp4)$/i.test(x)&&/(red|r3d|dcim|redfootage)/i.test(x)}),fs=folders(),types=new Set();S.refs.forEach(function(r){var e=split(r.o).ext;if(e)types.add(e.toUpperCase())});
+  var html='<div class=summarybar><span><b>'+fs.length+'</b>mappar</span><span><b>'+types.size+'</b>filformat</span><span><b>'+S.refs.length+'</b>unika filer</span></div>';
+  if(proxy.length||red.length)html+='<div class=ideas>';
+  if(proxy.length)html+='<div class=idea><b>Proxyfiler hittades</b><small>'+proxy.length+' referenser innehåller “_Proxy”. Du kan rengöra just filnamnen utan att ändra mappar.</small><button class=alt data-premium=proxy>Anpassa proxyfiler</button></div>';
+  if(red.length)html+='<div class=idea><b>RED-media upptäcktes</b><small>'+red.length+' MXF/MP4-referenser ligger i en RED-liknande struktur. Välj källmapp och flytta dem säkert.</small><button class=alt data-premium=red>Byt RED-mapp</button></div>';
+  if(proxy.length||red.length)html+='</div>';
+  $("suggest").innerHTML=html;
+ }
+ var oldPanel=panel,oldRender=render,oldAdd=add;
+ panel=function(){
+  if($("kind").value!=="location"){oldPanel();return}
+  var fs=folders(),cards=fs.map(function(f,i){var selected=chosenFolder===f.path;return'<article class="folder '+(selected?"selected":"")+'"><b>'+esc(shortName(f.path))+'</b><small>'+f.files.size+' unika filer · '+Array.from(f.formats).join(", ")+'</small><button class=alt data-folder="'+i+'">'+(selected?"Vald":"Använd denna mapp")+'</button><details><summary>Visa full sökväg</summary><div class=pathdetails>'+esc(f.path)+'</div></details></article>'}).join("");
+  $("panel").innerHTML='<h3>Byt plats/mapp</h3><p class=muted>Välj först vilken gammal mapp XML:en använder. Appen behåller alltid filnamn och filändelse.</p><div class=folders>'+cards+'</div>'+(chosenFolder?'<div class=selected-note>Du flyttar '+(fs.find(function(f){return f.path===chosenFolder}).uses)+' referenser från <b>'+esc(shortName(chosenFolder))+'</b>.</div>':'<p class=muted>Välj en gammal mapp ovan för att fortsätta.</p>')+'<div class=form><div><label>Ny mapp</label><input id=toFolder placeholder="/Projekt/Media/"></div></div>';
+ };
+ render=function(){oldRender();premiumSuggestions();if($("kind").value==="location")panel()};
+ add=function(){
+  if($("kind").value!=="location"){oldAdd();return}
+  if(!chosenFolder){$("message").innerHTML='<div class="note bad">Välj först en gammal mapp från korten.</div>';return}
+  var next=normFolder($("toFolder").value);if(next==="/"){$("message").innerHTML='<div class="note bad">Skriv den nya mappen.</div>';return}
+  var rule={kind:"location",filter:$("filter").value.trim(),fromFolder:chosenFolder,toFolder:next};
+  S.undo.push(JSON.stringify(S.rules));S.redo=[];S.rules.push(rule);$("message").innerHTML="";render();log("Lade till: "+describe(rule));
+ };
+ $("kind").onchange=panel;$("add").onclick=add;
+ $("panel").addEventListener("click",function(e){var b=e.target.closest("[data-folder]");if(!b)return;chosenFolder=folders()[Number(b.dataset.folder)].path;panel()});
+ document.addEventListener("click",function(e){var b=e.target.closest("[data-premium]");if(!b)return;if(b.dataset.premium==="proxy"){$("kind").value="filename";chosenFolder=null;panel();$("filter").value="_Proxy";$("from").value="_Proxy";$("to").focus()}else{$("kind").value="location";var f=folders().find(function(x){return/(red|r3d|dcim|redfootage)/i.test(x.path)});chosenFolder=f?f.path:null;panel();$("filter").value=".mxf"}});
+ var filterGroup=$("filter").parentElement,details=document.createElement("details");details.innerHTML="<summary>Begränsa urval (valfritt)</summary>";filterGroup.parentElement.insertBefore(details,filterGroup);details.appendChild(filterGroup);
+ panel();
+})();
+</script></body></html>
